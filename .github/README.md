@@ -76,6 +76,7 @@ life of an item by hovering over it in your inventory or storage UI.
 ## Version Table
 | Version | Core Version | Game Version |
 |-----|---------| -----------|
+| [14.2.1](https://github.com/jcdcdev/jcdcdev.Eco.ShelfLife/releases/tag/14.2.1) | [14.2.1](https://github.com/jcdcdev/jcdcdev.Eco.Core/releases/tag/14.2.1) | 14.2.1 |
 | [14.2.0](https://github.com/jcdcdev/jcdcdev.Eco.ShelfLife/releases/tag/14.2.0) | [14.2.0](https://github.com/jcdcdev/jcdcdev.Eco.Core/releases/tag/14.2.0) | 14.2 |
 | [14.1.1](https://github.com/jcdcdev/jcdcdev.Eco.ShelfLife/releases/tag/14.1.1) | [14.1.1](https://github.com/jcdcdev/jcdcdev.Eco.Core/releases/tag/14.1.1) | 14.1.1 |
 | [14.1.0](https://github.com/jcdcdev/jcdcdev.Eco.ShelfLife/releases/tag/14.1.0) | [14.1.0](https://github.com/jcdcdev/jcdcdev.Eco.Core/releases/tag/14.1.0) | 14.1 |
