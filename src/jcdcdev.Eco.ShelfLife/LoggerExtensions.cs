@@ -10,7 +10,7 @@ public static class LoggerExtensions
         {
             new($"{objectName}", ConsoleColor.Cyan),
             new(" => ", ConsoleColor.DarkGray),
-            new($"{shelfLifeValue:F}", ConsoleColor.DarkGreen)
+            new($"{ShelfLifeCodeGenerator.FormatValue(shelfLifeValue)}", ConsoleColor.DarkGreen)
         };
 
         Logger.WriteLine(message);
