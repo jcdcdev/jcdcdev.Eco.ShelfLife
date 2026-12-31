@@ -28,6 +28,8 @@ jobs:
           dotnet-version: 10.0.x
       - name: Build project
         run: dotnet build ${{ env.PROJECT_PATH }} -o ${{ env.MOD_OUTPUT }} --configuration Release
+      - name: Run tests
+        run: dotnet test src/jcdcdev.Eco.ShelfLife.Tests/jcdcdev.Eco.ShelfLife.Tests.csproj --configuration Release
       - uses: vimtor/action-zip@v1
         with:
           files: ${{ env.ARTIFACT_OUTPUT }}

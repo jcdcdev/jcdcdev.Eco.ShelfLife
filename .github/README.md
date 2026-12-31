@@ -36,21 +36,19 @@ You can configure the shelf life multiplier through the Server UI or directly in
 
 **You must restart the server after making changes.**
 
-The default values are the same as the vanilla game:
+The default values match the vanilla game and [jcdcdev.Eco.SeedStorage](https://mod.io/g/eco/m/jcdcdevecoseedstorage):
 
 - `Icebox`: 1.6
 - `Refrigerator`: 1.9
 - `IndustrialRefrigerator`: 2.4
 - `StorageSilo`: 1.6
 - `PoweredStorageSilo`: 2.4
-- `SeedBank`: 4.8 - (Requires [jcdcdev.Eco.SeedStorage](https://mod.io/g/eco/m/jcdcdevecoseedstorage))
-- `WoodenSeedBox`: 1.6 - (Requires [jcdcdev.Eco.SeedStorage](https://mod.io/g/eco/m/jcdcdevecoseedstorage))
+- `SeedBank`: 4.0 - (Requires [jcdcdev.Eco.SeedStorage](https://mod.io/g/eco/m/jcdcdevecoseedstorage))
+- `WoodenSeedBox`: 1.5 - (Requires [jcdcdev.Eco.SeedStorage](https://mod.io/g/eco/m/jcdcdevecoseedstorage))
 
 ### Server UI
 
-You can change these values to your needs, but keep in mind that higher values will make the items last longer and lower values will make them spoil faster.
-
-![Server UI](https://raw.githubusercontent.com/jcdcdev/jcdcdev.Eco.ShelfLife/main/docs/screenshots/2-config.png)
+You can change these values to your needs, but keep in mind that higher values will make the items last longer. Values below `1` are not allowed.
 
 ### Config File
 
@@ -60,13 +58,13 @@ The default values are below:
 
 ```json
 {
-  "Icebox": 2.0,
-  "Refrigerator": 2.5,
-  "IndustrialRefrigerator": 3.0,
-  "StorageSilo": 2.0,
-  "PoweredStorageSilo": 3.0,
+  "Icebox": 1.6,
+  "Refrigerator": 1.9,
+  "IndustrialRefrigerator": 2.4,
+  "StorageSilo": 1.6,
+  "PoweredStorageSilo": 2.4,
   "SeedBank": 4.0,
-  "WoodenSeedBox": 2.0
+  "WoodenSeedBox": 1.5
 }
 ```
 

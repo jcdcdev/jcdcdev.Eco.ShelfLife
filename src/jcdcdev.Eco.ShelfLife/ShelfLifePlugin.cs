@@ -1,5 +1,4 @@
-﻿using System.Text.Json;
-using Eco.Core;
+﻿using Eco.Core;
 using Eco.Core.FileStorage;
 using Eco.Core.Plugins;
 using Eco.Core.Utils;
@@ -11,66 +10,43 @@ namespace jcdcdev.Eco.ShelfLife;
 
 public class ShelfLifePlugin : PluginBase<ShelfLifeConfig>
 {
-    private readonly IFileStorage _fileSystem = PluginManager.Controller.BaseStorage;
-
-    private readonly Dictionary<string, string[]> _moddedObjects = new()
+    private readonly Dictionary<string, string> _objectPluginRequirements = new(StringComparer.Ordinal)
     {
-        {
-            "SeedStoragePlugin",
-            [
-                "WoodenSeedBoxObject",
-                "SeedBankObject"
-            ]
-        },
-        // Add modded objects here to enable shelf life configuration
-        // MyMod
-        // {
-        //     "MyModName",
-        //     new[]
-        //     {
-        //         "MyModdedObject"
-        //     }
-        // }
+        ["WoodenSeedBoxObject"] = "SeedStoragePlugin",
+        ["SeedBankObject"] = "SeedStoragePlugin"
+        // Modded objects require a config property and accessor entry in ShelfLifeConfig,
+        // plus an entry here mapping the object to the plugin that provides it.
+        // ["MyModdedObject"] = "MyModPlugin"
     };
 
-    private readonly string[] _objects =
-    [
-        "IceboxObject",
-        "IndustrialRefrigeratorObject",
-        "RefrigeratorObject",
-        "StorageSiloObject",
-        "PoweredStorageSiloObject"
-    ];
-
-    private string[] AllObjects => _objects
-        .Concat(_moddedObjects.SelectMany(x => x.Value))
-        .ToArray();
-
     private IFileStorage? _generatedFilesPath;
-    public IFileStorage GeneratedFilesPath => _generatedFilesPath ?? throw new Exception("Mod not initialized");
+    public IFileStorage GeneratedFilesPath => _generatedFilesPath ?? throw new InvalidOperationException("Mod not initialized");
+
+    private static IEnumerable<string> AllObjects => ShelfLifeConfig.ObjectNames;
 
     protected override void InitializeMod(TimedTask timer)
     {
-        EnsureDataDirectory()
-            .GetAwaiter()
-            .GetResult();
+        EnsureDataDirectory().GetAwaiter().GetResult();
     }
 
     private async Task EnsureDataDirectory()
     {
-        _generatedFilesPath = await _fileSystem.GetOrCreateDirectoryAsync("Mods/UserCode/jcdcdev.Eco.ShelfLife/UserCode/AutoGen/WorldObjects");
+        _generatedFilesPath = await PluginManager.Controller.BaseStorage
+            .GetOrCreateDirectoryAsync("Mods/UserCode/jcdcdev.Eco.ShelfLife/UserCode/AutoGen/WorldObjects")
+            .ConfigureAwait(false);
 
         // 🧹 TODO remove in future version
-        await DeleteLegacyDirectory();
+        await DeleteLegacyDirectory().ConfigureAwait(false);
     }
 
     private async Task DeleteLegacyDirectory()
     {
+        var fileSystem = PluginManager.Controller.BaseStorage;
         var legacyPath = "Mods/UserCode/jcdcdev.Eco.ShelfLife/Generated";
-        if (await _fileSystem.DirectoryExistsAsync(legacyPath))
+        if (await fileSystem.DirectoryExistsAsync(legacyPath).ConfigureAwait(false))
         {
             Logger.WriteLine($"Deleting legacy directory {legacyPath}", ConsoleColor.DarkYellow);
-            await _fileSystem.DeleteDirectoryAsync(legacyPath);
+            await fileSystem.DeleteDirectoryAsync(legacyPath).ConfigureAwait(false);
         }
     }
 
@@ -95,8 +71,14 @@ public class ShelfLifePlugin : PluginBase<ShelfLifeConfig>
     protected override void OnConfigChanged(string propertyChanged)
     {
         Logger.WriteLine(propertyChanged, ConsoleColor.Magenta);
-        var objects = new[] { propertyChanged.EnsureEndsWith("Object") };
-        var updated = GenerateClasses(objects);
+        var objectName = propertyChanged.EnsureEndsWith("Object");
+        if (!ShelfLifeConfig.ObjectNames.Contains(objectName))
+        {
+            Logger.WriteLine($"Ignoring unknown shelf life property '{propertyChanged}'", ConsoleColor.DarkYellow);
+            return;
+        }
+
+        var updated = GenerateClasses([objectName]);
         if (!updated)
         {
             return;
@@ -115,7 +97,32 @@ public class ShelfLifePlugin : PluginBase<ShelfLifeConfig>
         var updated = false;
         foreach (var objectName in objects)
         {
+            var missingPlugin = GetMissingPlugin(objectName);
+            if (missingPlugin != null)
+            {
+                Logger.WriteLine($"Skipping {objectName}: required plugin {missingPlugin} is not loaded", ConsoleColor.DarkGray);
+                if (DeleteObjectClassIfExists(objectName))
+                {
+                    updated = true;
+                }
+
+                continue;
+            }
+
             var shelfLifeValue = Config.GetShelfLife(objectName);
+            if (!ShelfLifeConfig.IsValidShelfLife(shelfLifeValue))
+            {
+                Logger.WriteLine(
+                    $"Skipping {objectName}: shelf life multiplier must be a finite number of at least {ShelfLifeConfig.MinimumMultiplier} (was {ShelfLifeCodeGenerator.FormatValue(shelfLifeValue)})",
+                    ConsoleColor.Red);
+                if (DeleteObjectClassIfExists(objectName))
+                {
+                    updated = true;
+                }
+
+                continue;
+            }
+
             LoggerExtensions.LogShelfLife(objectName, shelfLifeValue);
 
             if (GenerateClassIfNeeded(objectName, shelfLifeValue))
@@ -127,84 +134,50 @@ public class ShelfLifePlugin : PluginBase<ShelfLifeConfig>
         return updated;
     }
 
-    private bool IsObjectModded(string objectName) => !_objects.Contains(objectName);
+    private string? GetMissingPlugin(string objectName)
+    {
+        if (!_objectPluginRequirements.TryGetValue(objectName, out var pluginName))
+        {
+            return null;
+        }
+
+        return PluginManager.Controller.Plugins.Any(x => x.GetType().Name == pluginName) ? null : pluginName;
+    }
 
     private bool GenerateClassIfNeeded(string objectName, float shelfLifeValue)
     {
-        if (IsObjectModded(objectName))
+        var fileName = GetFileNameForObject(objectName);
+        var code = ShelfLifeCodeGenerator.BuildSource(objectName, shelfLifeValue);
+        var storage = GeneratedFilesPath;
+
+        if (storage.ExistsAsync(fileName).ConfigureAwait(false).GetAwaiter().GetResult())
         {
-            foreach (var (pluginName, pluginObjects) in _moddedObjects)
-            {
-                // Continue if this object is not part of the current plugin objects
-                if (!pluginObjects.Any(pluginObject => string.Equals(objectName, pluginObject)))
-                {
-                    continue;
-                }
-
-                // Check if the plugin is loaded
-                if (PluginManager.Controller.Plugins.Any(x => x.GetType().Name == pluginName))
-                {
-                    // Plugin is loaded, generate the class
-                    break;
-                }
-
-                // Plugin is not loaded, delete any existing class
-                return DeleteObjectClassIfExists(objectName);
-            }
-        }
-
-        var code =
-            $$"""
-              using Eco.Gameplay.Components.Storage;
-              using Eco.Shared.Utils;
-              using Eco.Mods.TechTree;
-              using Eco.Shared.Localization;
-              using Eco.Shared.Logging;
-
-              namespace Eco.Mods.TechTree
-              {
-                  public partial class {{objectName}}
-                  {
-                      partial void ModsPostInitialize()
-                      {
-                          var storage = this.GetComponent<PublicStorageComponent>();
-                          storage.ShelfLifeMultiplier = {{shelfLifeValue:F}}f;
-                          Log.Write(new LocString("Shelf Life: {{objectName}} = {{shelfLifeValue:F}}"));
-                      }
-                  }
-              }
-              """;
-
-        var filePath = GetFilePathForObject(objectName);
-        if (File.Exists(filePath))
-        {
-            var existing = File.ReadAllText(filePath);
+            var existing = storage.ReadAllTextAsync(fileName).ConfigureAwait(false).GetAwaiter().GetResult();
             if (existing == code)
             {
                 return false;
             }
         }
 
-        File.WriteAllText(filePath, code);
-
+        storage.WriteAllTextAsync(fileName, code).ConfigureAwait(false).GetAwaiter().GetResult();
         return true;
     }
 
     private bool DeleteObjectClassIfExists(string objectName)
     {
-        var filePath = GetFilePathForObject(objectName);
-        if (File.Exists(filePath))
+        var fileName = GetFileNameForObject(objectName);
+        var storage = GeneratedFilesPath;
+        if (!storage.ExistsAsync(fileName).ConfigureAwait(false).GetAwaiter().GetResult())
         {
-            File.Delete(filePath);
-            return true;
+            return false;
         }
 
-        return false;
+        storage.DeleteFileAsync(fileName).ConfigureAwait(false).GetAwaiter().GetResult();
+        return true;
     }
 
-    private string GetFilePathForObject(string objectName)
+    private static string GetFileNameForObject(string objectName)
     {
-        var filePath = Path.Combine(GeneratedFilesPath.QualifiedName, $"{objectName}.cs");
-        return filePath;
+        return $"{objectName}.cs";
     }
 }
